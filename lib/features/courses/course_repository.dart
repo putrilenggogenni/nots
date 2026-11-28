@@ -94,6 +94,69 @@ class CourseRepository {
     }
   }
 
+  Future<void> update({
+    required String id,
+    required String name,
+    required String colorHex,
+    String? lecturer,
+  }) async {
+    try {
+      final rows = await _client
+          .from('courses')
+          .update(<String, dynamic>{
+            _nameColumn: name,
+            _colorColumn: colorHex,
+            _lecturerColumn:
+                (lecturer == null || lecturer.isEmpty) ? null : lecturer,
+          })
+          .eq('id', id)
+          .select('id');
+      if (rows.isEmpty) {
+        throw const CourseFailure(
+          'Perubahan tidak tersimpan. Mata kuliah tidak ditemukan atau tidak diizinkan.',
+        );
+      }
+    } on CourseFailure {
+      rethrow;
+    } on PostgrestException catch (e) {
+      debugPrint('CourseRepository update error: ${e.code} ${e.message}');
+      throw CourseFailure(_saveMessage(e));
+    } catch (e) {
+      debugPrint('CourseRepository update network error: ${e.runtimeType}');
+      throw const CourseFailure(
+        'Tidak bisa terhubung. Cek koneksi internetmu.',
+      );
+    }
+  }
+
+  Future<void> delete(String id) async {
+    try {
+      final rows =
+          await _client.from('courses').delete().eq('id', id).select('id');
+      if (rows.isEmpty) {
+        throw const CourseFailure(
+          'Mata kuliah tidak ditemukan atau tidak diizinkan dihapus.',
+        );
+      }
+    } on CourseFailure {
+      rethrow;
+    } on PostgrestException catch (e) {
+      debugPrint('CourseRepository delete error: ${e.code} ${e.message}');
+      if (e.code == '23503') {
+        // Masih dipakai oleh tabel tasks (foreign key).
+        throw const CourseFailure(
+          'Mata kuliah ini masih dipakai oleh tugas, jadi belum bisa dihapus. Hapus atau pindahkan tugasnya dulu.',
+        );
+      }
+      throw CourseFailure('Gagal menghapus mata kuliah (kode ${e.code}).');
+    } catch (e) {
+      debugPrint('CourseRepository delete network error: ${e.runtimeType}');
+      throw const CourseFailure(
+        'Tidak bisa terhubung. Cek koneksi internetmu.',
+      );
+    }
+  }
+
   String _saveMessage(PostgrestException e) {
     switch (e.code) {
       case 'PGRST204': // kolom tidak ditemukan
