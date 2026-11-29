@@ -26,11 +26,27 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   static const _days = [
-    'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu',
+    'Senin',
+    'Selasa',
+    'Rabu',
+    'Kamis',
+    'Jumat',
+    'Sabtu',
+    'Minggu',
   ];
   static const _months = [
-    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember',
   ];
 
   final _auth = AuthService();
@@ -281,7 +297,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final name = _profileName.isNotEmpty
-        ? _profileName.trim().split(RegExp(r'\\s+')).first
+        ? _profileName.trim().split(RegExp(r'\s+')).first
         : (_auth.firstName ?? 'kamu');
     final searching = _query.trim().isNotEmpty;
 
@@ -406,28 +422,65 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _compactGreeting(String name) {
-    return Column(
+    final week = semesterWeek(DateTime.now());
+    return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Halo, $name.',
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 22,
-            height: 28 / 22,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.55,
-            color: NotsColors.textPrimary,
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Halo, $name.',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 22,
+                  height: 28 / 22,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.55,
+                  color: NotsColors.textPrimary,
+                ),
+              ),
+              Text(
+                _dateLabel,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 12,
+                  height: 16 / 12,
+                  fontWeight: FontWeight.w500,
+                  color: NotsColors.textSecondary,
+                ),
+              ),
+            ],
           ),
         ),
-        Text(
-          _dateLabel,
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 12,
-            height: 16 / 12,
-            fontWeight: FontWeight.w500,
-            color: NotsColors.textSecondary,
+        if (week != null) ...[
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: NotsColors.buttonNeutral,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.calendar_today_outlined,
+                  size: 13,
+                  color: NotsColors.primaryDark,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  'Minggu ke-$week',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: NotsColors.primaryDark,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
+        ],
       ],
     );
   }
@@ -470,8 +523,9 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     final now = DateTime.now();
-    final inFilter =
-        tasks.where((t) => matchesDateFilter(t, _filter, now)).toList();
+    final inFilter = tasks
+        .where((t) => matchesDateFilter(t, _filter, now))
+        .toList();
     final active = inFilter.where((t) => !t.isDone).toList();
     final newIndex = active.indexWhere((t) => t.id == _newTaskId);
     if (newIndex > 0) active.insert(0, active.removeAt(newIndex));
@@ -542,16 +596,16 @@ class _HomeScreenState extends State<HomeScreen> {
     final done = shown.where((t) => t.isDone).toList();
 
     Widget card(Task task) => Padding(
-          key: ValueKey(task.id),
-          padding: const EdgeInsets.only(bottom: 12),
-          child: SearchTaskCard(
-            task: task,
-            terms: terms,
-            onOpen: () => _openDetail(task),
-            onToggle: () => _toggleDone(task),
-            onDelete: () => _confirmDelete(task),
-          ),
-        );
+      key: ValueKey(task.id),
+      padding: const EdgeInsets.only(bottom: 12),
+      child: SearchTaskCard(
+        task: task,
+        terms: terms,
+        onOpen: () => _openDetail(task),
+        onToggle: () => _toggleDone(task),
+        onDelete: () => _confirmDelete(task),
+      ),
+    );
 
     return [
       Padding(
@@ -590,7 +644,8 @@ class _HomeScreenState extends State<HomeScreen> {
       _chipRow([
         for (var i = 0; i < searchCategoryLabels.length; i++)
           _FilterChip(
-            label: '${searchCategoryLabels[i]} '
+            label:
+                '${searchCategoryLabels[i]} '
                 '(${found.where((t) => matchesCategory(t, i)).length})',
             selected: i == _category,
             onTap: () => setState(() => _category = i),
@@ -1267,8 +1322,9 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foreground =
-        selected ? NotsColors.mintText : NotsColors.textSecondary;
+    final foreground = selected
+        ? NotsColors.mintText
+        : NotsColors.textSecondary;
     return Material(
       color: selected ? NotsColors.mint : Colors.transparent,
       borderRadius: BorderRadius.circular(999),

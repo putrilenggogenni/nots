@@ -7,6 +7,7 @@ import '../../core/widgets/nots_common.dart';
 import '../courses/add_course_sheet.dart';
 import '../courses/course_colors.dart';
 import '../courses/course_repository.dart';
+import '../tasks/task_repository.dart';
 import 'capture_parser.dart';
 import 'course_matcher.dart';
 
@@ -16,8 +17,8 @@ import 'course_matcher.dart';
 ///  * Usulan Otomatis: tanggal ketemu, tinggal dicek.
 ///  * Perlu dicek manual: tanggal tidak ketemu, user mengisi sendiri.
 ///
-/// Catatan: layar ini baru sebatas UI. Logic menyimpan ke tab Pengingat
-/// (tabel `tasks` + `reminders`) dikerjakan terpisah oleh Mas Sahril.
+/// Tombol "Simpan Pengingat" menyimpan ke tabel `tasks` dan `reminders`, lalu
+/// menutup layar ini dengan id tugas baru sebagai hasilnya.
 class ConfirmScreen extends StatefulWidget {
   const ConfirmScreen({
     super.key,
@@ -67,14 +68,31 @@ const _offsets = [
 ];
 
 const _monthsShort = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
 ];
 const _weekdaysId = [
-  'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu',
+  'Senin',
+  'Selasa',
+  'Rabu',
+  'Kamis',
+  'Jumat',
+  'Sabtu',
+  'Minggu',
 ];
 
-String _dateLabel(DateTime d) => '${d.day} ${_monthsShort[d.month - 1]} ${d.year}';
+String _dateLabel(DateTime d) =>
+    '${d.day} ${_monthsShort[d.month - 1]} ${d.year}';
 String _timeLabel(_Clock t) =>
     '${t.hour.toString().padLeft(2, '0')}.${t.minute.toString().padLeft(2, '0')}';
 
@@ -84,17 +102,18 @@ TextStyle _ts(
   Color color, {
   double? height,
   double? spacing,
-}) =>
-    GoogleFonts.plusJakartaSans(
-      fontSize: size,
-      fontWeight: weight,
-      color: color,
-      height: height,
-      letterSpacing: spacing,
-    );
+}) => GoogleFonts.plusJakartaSans(
+  fontSize: size,
+  fontWeight: weight,
+  color: color,
+  height: height,
+  letterSpacing: spacing,
+);
 
 class _ConfirmScreenState extends State<ConfirmScreen> {
   final _courseRepo = CourseRepository();
+  final _taskRepo = TaskRepository();
+  bool _saving = false;
   final _title = TextEditingController();
 
   late final bool _manual = widget.parsed.date == null;
@@ -226,17 +245,53 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
     });
   }
 
-  // TODO(Mas Sahril): hubungkan tombol "Simpan Pengingat" ke penyimpanan
-  // tab Pengingat: insert ke tabel `tasks` (title, due_at, raw_text, source,
-  // course_id) lalu simpan pilihan "Ingatkan Saya" ke tabel `reminders`.
-  // Durasi terpilih: _reminders.map((i) => _offsets[i].before), dengan
-  // remind_at = dueAt - durasi. Pastikan FK reminders.task_id punya
-  // ON DELETE CASCADE dulu, kalau tidak hapus tugas akan gagal.
-  void _save() {
+  void _snack(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Penyimpanan pengingat belum tersambung.')),
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    final title = _title.text.trim();
+    final date = _date;
+    final time = _time;
+    if (title.isEmpty) {
+      _snack('Judul pengingat wajib diisi.');
+      return;
+    }
+    if (date == null || time == null) {
+      _snack('Pilih tanggal dan jam dulu.');
+      return;
+    }
+    final due = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time.hour,
+      time.minute,
     );
+    final course = _noCourse ? null : _course;
+    final raw = widget.text.trim();
+    final offsets = _reminders.toList()..sort();
+
+    setState(() => _saving = true);
+    try {
+      final id = await _taskRepo.createTask(
+        title: title,
+        dueAt: due,
+        rawText: raw.isEmpty ? null : widget.text,
+        source: widget.source,
+        courseId: course?.id,
+        remindBefore: [for (final i in offsets) _offsets[i].before],
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(id);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      _snack('$e');
+    }
   }
 
   @override
@@ -255,16 +310,25 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
               const SizedBox(height: 12),
               Text(
                 'Sudah sesuai?',
-                style: _ts(32, FontWeight.w800, NotsColors.textPrimary,
-                    height: 1.15, spacing: -0.8),
+                style: _ts(
+                  32,
+                  FontWeight.w800,
+                  NotsColors.textPrimary,
+                  height: 1.15,
+                  spacing: -0.8,
+                ),
               ),
               const SizedBox(height: 8),
               Text(
                 manual
                     ? 'Satu sentuhan lagi sebelum jadwalmu aman tercatat di NOTS.'
                     : 'Cek dan sesuaikan jadwal sebelum disimpan ke agenda kamu.',
-                style: _ts(15, FontWeight.w400, NotsColors.dateText,
-                    height: 1.4),
+                style: _ts(
+                  15,
+                  FontWeight.w400,
+                  NotsColors.dateText,
+                  height: 1.4,
+                ),
               ),
               const SizedBox(height: 24),
               _buildCard(manual),
@@ -275,14 +339,20 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(Icons.verified_outlined,
-                          size: 18, color: NotsColors.primary),
+                      const Icon(
+                        Icons.verified_outlined,
+                        size: 18,
+                        color: NotsColors.primary,
+                      ),
                       const SizedBox(width: 8),
                       Flexible(
                         child: Text(
                           'Dianalisis otomatis, periksa sebelum menyimpan',
-                          style: _ts(13, FontWeight.w500,
-                              NotsColors.textSecondary),
+                          style: _ts(
+                            13,
+                            FontWeight.w500,
+                            NotsColors.textSecondary,
+                          ),
                         ),
                       ),
                     ],
@@ -296,12 +366,13 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
                     : Icons.check_circle_outline,
                 height: 56,
                 fontSize: 17,
+                loading: _saving,
                 onPressed: _save,
               ),
               const SizedBox(height: 4),
               Center(
                 child: TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: _saving ? null : () => Navigator.of(context).pop(),
                   child: Text(
                     'Batal',
                     style: _ts(
@@ -336,8 +407,10 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
           // --- Mata kuliah ---
           Row(
             children: [
-              Text('Mata Kuliah',
-                  style: _ts(15, FontWeight.w600, NotsColors.textPrimary)),
+              Text(
+                'Mata Kuliah',
+                style: _ts(15, FontWeight.w600, NotsColors.textPrimary),
+              ),
               const Spacer(),
               Text(
                 _autoCourse ? 'Otomatis Terdeteksi' : 'Wajib',
@@ -374,14 +447,18 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
           ],
           if (_coursesError != null) ...[
             const SizedBox(height: 6),
-            Text(_coursesError!,
-                style: _ts(12, FontWeight.w500, NotsColors.error)),
+            Text(
+              _coursesError!,
+              style: _ts(12, FontWeight.w500, NotsColors.error),
+            ),
           ],
           const SizedBox(height: 20),
 
           // --- Judul ---
-          Text('Judul Pengingat',
-              style: _ts(15, FontWeight.w600, NotsColors.textPrimary)),
+          Text(
+            'Judul Pengingat',
+            style: _ts(15, FontWeight.w600, NotsColors.textPrimary),
+          ),
           const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -396,8 +473,12 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
                     controller: _title,
                     minLines: 1,
                     maxLines: 3,
-                    style: _ts(16, FontWeight.w500, NotsColors.textPrimary,
-                        height: 1.35),
+                    style: _ts(
+                      16,
+                      FontWeight.w500,
+                      NotsColors.textPrimary,
+                      height: 1.35,
+                    ),
                     decoration: const InputDecoration(
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
@@ -408,8 +489,11 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                const Icon(Icons.edit_outlined,
-                    size: 20, color: NotsColors.textSecondary),
+                const Icon(
+                  Icons.edit_outlined,
+                  size: 20,
+                  color: NotsColors.textSecondary,
+                ),
               ],
             ),
           ),
@@ -422,12 +506,17 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
           // --- Ingatkan saya ---
           Row(
             children: [
-              Text('Ingatkan Saya',
-                  style: _ts(15, FontWeight.w600, NotsColors.textPrimary)),
+              Text(
+                'Ingatkan Saya',
+                style: _ts(15, FontWeight.w600, NotsColors.textPrimary),
+              ),
               const Spacer(),
               if (!manual)
-                const Icon(Icons.notifications_active_outlined,
-                    size: 22, color: NotsColors.primary),
+                const Icon(
+                  Icons.notifications_active_outlined,
+                  size: 22,
+                  color: NotsColors.primary,
+                ),
             ],
           ),
           const SizedBox(height: 10),
@@ -457,7 +546,9 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
       label = 'Pilih mata kuliah';
       muted = true;
     }
-    final accent = c == null ? NotsColors.primary : courseColorFromHex(c.colorHex);
+    final accent = c == null
+        ? NotsColors.primary
+        : courseColorFromHex(c.colorHex);
 
     return InkWell(
       onTap: _pickCourse,
@@ -496,8 +587,11 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
                 ),
               ),
             ),
-            const Icon(Icons.keyboard_arrow_down,
-                size: 24, color: NotsColors.textSecondary),
+            const Icon(
+              Icons.keyboard_arrow_down,
+              size: 24,
+              color: NotsColors.textSecondary,
+            ),
           ],
         ),
       ),
@@ -520,8 +614,11 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
           children: [
             Text(
               empty ? '$label *' : label,
-              style: _ts(15, FontWeight.w600,
-                  empty ? _C.amberText : NotsColors.textPrimary),
+              style: _ts(
+                15,
+                FontWeight.w600,
+                empty ? _C.amberText : NotsColors.textPrimary,
+              ),
             ),
             const SizedBox(height: 8),
             InkWell(
@@ -547,13 +644,14 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
                         overflow: TextOverflow.ellipsis,
                         style: empty
                             ? _ts(15, FontWeight.w500, _C.amberHint)
-                            : _ts(15, FontWeight.w600,
-                                NotsColors.textPrimary),
+                            : _ts(15, FontWeight.w600, NotsColors.textPrimary),
                       ),
                     ),
-                    Icon(icon,
-                        size: 22,
-                        color: empty ? _C.amberText : NotsColors.primary),
+                    Icon(
+                      icon,
+                      size: 22,
+                      color: empty ? _C.amberText : NotsColors.primary,
+                    ),
                   ],
                 ),
               ),
@@ -607,13 +705,19 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Kami belum menemukan tanggalnya',
-                          style: _ts(15, FontWeight.w700, _C.amberText)),
+                      Text(
+                        'Kami belum menemukan tanggalnya',
+                        style: _ts(15, FontWeight.w700, _C.amberText),
+                      ),
                       const SizedBox(height: 2),
                       Text(
                         'Pilih tanggal dan jam manual agar alarm dapat diatur dengan tepat.',
-                        style: _ts(13, FontWeight.w400, _C.amberText,
-                            height: 1.4),
+                        style: _ts(
+                          13,
+                          FontWeight.w400,
+                          _C.amberText,
+                          height: 1.4,
+                        ),
                       ),
                     ],
                   ),
@@ -641,8 +745,11 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
                 onTap: _pickDate,
                 child: Row(
                   children: [
-                    const Icon(Icons.calendar_today_outlined,
-                        size: 22, color: NotsColors.primary),
+                    const Icon(
+                      Icons.calendar_today_outlined,
+                      size: 22,
+                      color: NotsColors.primary,
+                    ),
                     const SizedBox(width: 8),
                     // FittedBox: kecilkan teks otomatis kalau tile sempit,
                     // jadi tidak pernah overflow di layar kecil.
@@ -654,14 +761,24 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(_dateLabel(d),
-                                maxLines: 1,
-                                style: _ts(17, FontWeight.w700,
-                                    NotsColors.textPrimary)),
-                            Text(_weekdaysId[d.weekday - 1],
-                                maxLines: 1,
-                                style: _ts(13, FontWeight.w400,
-                                    NotsColors.dateText)),
+                            Text(
+                              _dateLabel(d),
+                              maxLines: 1,
+                              style: _ts(
+                                17,
+                                FontWeight.w700,
+                                NotsColors.textPrimary,
+                              ),
+                            ),
+                            Text(
+                              _weekdaysId[d.weekday - 1],
+                              maxLines: 1,
+                              style: _ts(
+                                13,
+                                FontWeight.w400,
+                                NotsColors.dateText,
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -677,8 +794,11 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
                 onTap: _pickTime,
                 child: Row(
                   children: [
-                    const Icon(Icons.schedule,
-                        size: 22, color: NotsColors.primary),
+                    const Icon(
+                      Icons.schedule,
+                      size: 22,
+                      color: NotsColors.primary,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: FittedBox(
@@ -689,15 +809,25 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
                           crossAxisAlignment: CrossAxisAlignment.baseline,
                           textBaseline: TextBaseline.alphabetic,
                           children: [
-                            Text(_timeLabel(t),
-                                maxLines: 1,
-                                style: _ts(26, FontWeight.w700,
-                                    NotsColors.textPrimary)),
+                            Text(
+                              _timeLabel(t),
+                              maxLines: 1,
+                              style: _ts(
+                                26,
+                                FontWeight.w700,
+                                NotsColors.textPrimary,
+                              ),
+                            ),
                             const SizedBox(width: 4),
-                            Text('WIB',
-                                maxLines: 1,
-                                style: _ts(13, FontWeight.w500,
-                                    NotsColors.dateText)),
+                            Text(
+                              'WIB',
+                              maxLines: 1,
+                              style: _ts(
+                                13,
+                                FontWeight.w500,
+                                NotsColors.dateText,
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -775,18 +905,30 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
               child: Row(
                 children: [
-                  const Icon(Icons.speaker_notes_outlined,
-                      size: 22, color: NotsColors.tealText),
+                  const Icon(
+                    Icons.speaker_notes_outlined,
+                    size: 22,
+                    color: NotsColors.tealText,
+                  ),
                   const SizedBox(width: 10),
-                  Text('TEKS ASLI',
-                      style: _ts(14, FontWeight.w700, NotsColors.tealText,
-                          spacing: 0.8)),
+                  Text(
+                    'TEKS ASLI',
+                    style: _ts(
+                      14,
+                      FontWeight.w700,
+                      NotsColors.tealText,
+                      spacing: 0.8,
+                    ),
+                  ),
                   const Spacer(),
                   AnimatedRotation(
                     turns: _rawOpen ? 0.5 : 0,
                     duration: const Duration(milliseconds: 180),
-                    child: const Icon(Icons.keyboard_arrow_down,
-                        size: 24, color: NotsColors.tealText),
+                    child: const Icon(
+                      Icons.keyboard_arrow_down,
+                      size: 24,
+                      color: NotsColors.tealText,
+                    ),
                   ),
                 ],
               ),
@@ -807,19 +949,27 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.forum_outlined,
-                            size: 18, color: NotsColors.primary),
+                        const Icon(
+                          Icons.forum_outlined,
+                          size: 18,
+                          color: NotsColors.primary,
+                        ),
                         const SizedBox(width: 8),
-                        Text(_sourceLabel,
-                            style: _ts(15, FontWeight.w700,
-                                NotsColors.primary)),
+                        Text(
+                          _sourceLabel,
+                          style: _ts(15, FontWeight.w700, NotsColors.primary),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 10),
                     Text(
                       '\u201C${widget.text.trim()}\u201D',
-                      style: _ts(15, FontWeight.w400,
-                          NotsColors.textSecondary, height: 1.5),
+                      style: _ts(
+                        15,
+                        FontWeight.w400,
+                        NotsColors.textSecondary,
+                        height: 1.5,
+                      ),
                     ),
                   ],
                 ),
@@ -881,13 +1031,13 @@ class _MiniChip extends StatelessWidget {
     final bg = selected
         ? NotsColors.primaryDark
         : accent
-            ? NotsColors.mint70
-            : NotsColors.surfaceMuted;
+        ? NotsColors.mint70
+        : NotsColors.surfaceMuted;
     final fg = selected
         ? Colors.white
         : accent
-            ? NotsColors.primary
-            : NotsColors.textSecondary;
+        ? NotsColors.primary
+        : NotsColors.textSecondary;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(999),
@@ -989,9 +1139,15 @@ class _InfoTile extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label,
-                style: _ts(12, FontWeight.w600, NotsColors.textSecondary,
-                    spacing: 1.0)),
+            Text(
+              label,
+              style: _ts(
+                12,
+                FontWeight.w600,
+                NotsColors.textSecondary,
+                spacing: 1.0,
+              ),
+            ),
             const SizedBox(height: 10),
             child,
           ],
@@ -1016,16 +1172,22 @@ class _CoursePickerSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Pilih mata kuliah',
-                style: _ts(18, FontWeight.w700, NotsColors.textPrimary)),
+            Text(
+              'Pilih mata kuliah',
+              style: _ts(18, FontWeight.w700, NotsColors.textPrimary),
+            ),
             const SizedBox(height: 12),
             if (courses.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 child: Text(
                   'Belum ada mata kuliah. Tutup sheet ini lalu ketuk "Tambah baru".',
-                  style: _ts(14, FontWeight.w400, NotsColors.textMuted,
-                      height: 1.4),
+                  style: _ts(
+                    14,
+                    FontWeight.w400,
+                    NotsColors.textMuted,
+                    height: 1.4,
+                  ),
                 ),
               )
             else
@@ -1041,7 +1203,9 @@ class _CoursePickerSheet extends StatelessWidget {
                       borderRadius: BorderRadius.circular(16),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 14),
+                          horizontal: 8,
+                          vertical: 14,
+                        ),
                         child: Row(
                           children: [
                             Container(
@@ -1064,8 +1228,11 @@ class _CoursePickerSheet extends StatelessWidget {
                               ),
                             ),
                             if (selected)
-                              const Icon(Icons.check,
-                                  size: 20, color: NotsColors.primary),
+                              const Icon(
+                                Icons.check,
+                                size: 20,
+                                color: NotsColors.primary,
+                              ),
                           ],
                         ),
                       ),

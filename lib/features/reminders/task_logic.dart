@@ -11,18 +11,47 @@ const filterAll = 3;
 const searchCategoryLabels = ['Semua', 'Tenggat Tugas', 'Praktikum'];
 
 const _weekdays = [
-  'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu',
+  'Senin',
+  'Selasa',
+  'Rabu',
+  'Kamis',
+  'Jumat',
+  'Sabtu',
+  'Minggu',
 ];
 const _months = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
 ];
 
 /// Selisih hari kalender dari [now] ke [date].
-int daysFromToday(DateTime date, DateTime now) =>
-    DateTime.utc(date.year, date.month, date.day)
-        .difference(DateTime.utc(now.year, now.month, now.day))
-        .inDays;
+int daysFromToday(DateTime date, DateTime now) => DateTime.utc(
+  date.year,
+  date.month,
+  date.day,
+).difference(DateTime.utc(now.year, now.month, now.day)).inDays;
+
+/// Hari Senin minggu ke-1 semester berjalan. Ubah tiap awal semester.
+final semesterStart = DateTime(2026, 9, 7);
+
+/// Minggu perkuliahan ke-N untuk badge "Minggu ke-N", atau null kalau
+/// di luar rentang minggu 1 sampai 20.
+int? semesterWeek(DateTime now) {
+  final days = daysFromToday(now, semesterStart);
+  if (days < 0) return null;
+  final week = days ~/ 7 + 1;
+  return week <= 20 ? week : null;
+}
 
 bool matchesDateFilter(Task task, int filter, DateTime now) {
   if (filter == filterAll) return true;
@@ -71,10 +100,12 @@ List<String> searchTerms(String query) {
   return specific.isEmpty ? words : specific;
 }
 
-String _searchableText(Task t) => [t.title, t.courseName, t.notes, t.rawText]
-    .whereType<String>()
-    .join(' ')
-    .toLowerCase();
+String _searchableText(Task t) => [
+  t.title,
+  t.courseName,
+  t.notes,
+  t.rawText,
+].whereType<String>().join(' ').toLowerCase();
 
 bool matchesSearch(Task task, List<String> terms) {
   final text = _searchableText(task);
@@ -113,8 +144,8 @@ String dueLabel(DateTime due, DateTime now) {
   final day = days == 0
       ? 'Hari ini'
       : days == 1
-          ? 'Besok'
-          : '${shortDate(due)} ${due.year}';
+      ? 'Besok'
+      : '${shortDate(due)} ${due.year}';
   return '$day, ${clockLabel(due)}';
 }
 
