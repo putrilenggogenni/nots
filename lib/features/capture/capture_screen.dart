@@ -5,9 +5,8 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/nots_buttons.dart';
 import '../../core/widgets/nots_common.dart';
-import '../../core/widgets/nots_inputs.dart';
-import '../tasks/task_repository.dart';
 import 'capture_parser.dart';
+import 'confirm_screen.dart';
 import 'voice_capture_card.dart';
 
 import 'package:image_picker/image_picker.dart';
@@ -150,24 +149,13 @@ class _CaptureScreenState extends State<CaptureScreen> {
     final text = _active.text;
     final parsed = _parsed;
     final source = _selectedTab == 2 ? 'voice' : _source;
-    final savedId = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    // Layar konfirmasi: user cek / lengkapi dulu. Untuk sekarang baru UI,
+    // penyimpanan ke tab Pengingat dikerjakan terpisah (Mas Sahril).
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => ConfirmScreen(text: text, source: source, parsed: parsed),
       ),
-      builder: (ctx) {
-        return Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(ctx).viewInsets.bottom,
-          ),
-          child: _ResultSheet(text: text, source: source, parsed: parsed),
-        );
-      },
     );
-    // Tersimpan: tutup layar Tangkap dan kirim id tugas ke Home.
-    if (savedId != null && mounted) Navigator.of(context).pop(savedId);
   }
 
   @override
@@ -741,184 +729,6 @@ class _AutoDetectCard extends StatelessWidget {
             ],
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ResultSheet extends StatefulWidget {
-  const _ResultSheet({
-    required this.text,
-    required this.source,
-    required this.parsed,
-  });
-
-  final String text;
-  final String source;
-  final ParsedCapture parsed;
-
-  @override
-  State<_ResultSheet> createState() => _ResultSheetState();
-}
-
-class _ResultSheetState extends State<_ResultSheet> {
-  final _titleController = TextEditingController();
-  final _repo = TaskRepository();
-  bool _saving = false;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _titleController.text = suggestTitle(widget.text);
-    _titleController.addListener(() {
-      if (mounted) setState(() {});
-    });
-  }
-
-  @override
-  void dispose() {
-    _titleController.dispose();
-    super.dispose();
-  }
-
-  bool get _canSave => _titleController.text.trim().isNotEmpty && !_saving;
-
-  Future<void> _save() async {
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
-
-    DateTime? dueAt;
-    if (widget.parsed.date != null) {
-      final t = widget.parsed.time;
-      final hour = t?.hour ?? 23;
-      final minute = t?.minute ?? 59;
-      dueAt = DateTime(
-        widget.parsed.date!.year,
-        widget.parsed.date!.month,
-        widget.parsed.date!.day,
-        hour,
-        minute,
-      );
-    }
-
-    try {
-      final id = await _repo.createTask(
-        title: _titleController.text.trim(),
-        dueAt: dueAt,
-        rawText: widget.text,
-        source: widget.source,
-      );
-      if (!mounted) return;
-      Navigator.of(context).pop(id); // tutup sheet, bawa id
-    } on TaskFailure catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _saving = false;
-        _error = e.message;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _saving = false;
-        _error = 'Tidak bisa terhubung. Cek koneksi internetmu.';
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Hasil sementara',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 18,
-                  height: 24 / 18,
-                  fontWeight: FontWeight.w700,
-                  color: NotsColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 16),
-              NotsFormField(
-                label: 'Judul tugas',
-                controller: _titleController,
-                hint: 'Judul tugas',
-                onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: 12),
-              if (widget.parsed.date != null || widget.parsed.time != null)
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    if (widget.parsed.date != null)
-                      _DetectionChip(
-                        icon: Icons.event_outlined,
-                        label: formatDateChip(widget.parsed.date!),
-                      ),
-                    if (widget.parsed.time != null)
-                      _DetectionChip(
-                        icon: Icons.schedule,
-                        label: formatTimeChip(widget.parsed.time!),
-                      ),
-                  ],
-                )
-              else
-                Text(
-                  'Tanggal belum terdeteksi',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 12,
-                    height: 16 / 12,
-                    color: NotsColors.textMuted,
-                  ),
-                ),
-              if (_error != null) ...[
-                const SizedBox(height: 12),
-                Text(
-                  _error!,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 12,
-                    height: 16 / 12,
-                    color: NotsColors.error,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 16),
-              Opacity(
-                opacity: _canSave ? 1.0 : 0.5,
-                child: NotsPrimaryButton(
-                  label: 'Simpan tugas',
-                  onPressed: _canSave ? _save : null,
-                  loading: _saving,
-                  showArrow: false,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Center(
-                child: Text(
-                  'Layar konfirmasi menyusul.',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 11,
-                    height: 14 / 11,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.22,
-                    color: NotsColors.textMuted,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
