@@ -17,18 +17,24 @@ class TaskRepository {
   SupabaseClient get _client => Supabase.instance.client;
 
   /// Mengembalikan id tugas yang baru disimpan.
+  ///
+  /// Kalau [dueAt] ada, jadwal notifikasi ikut dibuat di tabel `reminders`
+  /// untuk tiap durasi di [remindBefore] (jadwal yang sudah lewat dilewati).
+  /// Kalau jadwal gagal dibuat, tugasnya dibatalkan supaya tidak setengah jadi.
   Future<String> createTask({
     required String title,
     DateTime? dueAt,
     String? rawText,
     String source = 'clipboard',
     String? courseId,
+    List<Duration> remindBefore = const [],
   }) async {
     final user = _client.auth.currentUser;
     if (user == null) {
       throw const TaskFailure('Kamu belum masuk. Masuk dulu ya.');
     }
 
+    String? id;
     try {
       final payload = <String, dynamic>{
         'user_id': user.id,
@@ -47,13 +53,43 @@ class TaskRepository {
           .insert(payload)
           .select('id')
           .single();
-      return row['id'] as String;
+      id = row['id'] as String;
+
+      if (dueAt != null && remindBefore.isNotEmpty) {
+        final now = DateTime.now();
+        final reminders = <Map<String, dynamic>>[];
+        for (final before in remindBefore) {
+          final at = dueAt.subtract(before);
+          if (!at.isAfter(now)) continue;
+          reminders.add({
+            'user_id': user.id,
+            'task_id': id,
+            'remind_at': at.toUtc().toIso8601String(),
+          });
+        }
+        if (reminders.isNotEmpty) {
+          await _client.from('reminders').insert(reminders);
+        }
+      }
+      return id;
     } on PostgrestException catch (e) {
       debugPrint('TaskRepository createTask error: ${e.code} ${e.message}');
+      await _discard(id);
       throw const TaskFailure('Gagal menyimpan tugas. Coba lagi.');
     } catch (e) {
       debugPrint('TaskRepository createTask network error: ${e.runtimeType}');
+      await _discard(id);
       throw const TaskFailure('Tidak bisa terhubung. Cek koneksi internetmu.');
+    }
+  }
+
+  /// Membatalkan tugas yang sudah masuk tapi jadwal pengingatnya gagal.
+  Future<void> _discard(String? id) async {
+    if (id == null) return;
+    try {
+      await _client.from('tasks').delete().eq('id', id);
+    } catch (e) {
+      debugPrint('TaskRepository discard error: ${e.runtimeType}');
     }
   }
 
@@ -112,6 +148,20 @@ class TaskRepository {
   }
 
   Future<void> deleteTask(String id) async {
+    // Jadwal pengingat dihapus dulu supaya tidak menahan penghapusan tugas.
+    try {
+      await _client.from('reminders').delete().eq('task_id', id);
+    } on PostgrestException catch (e) {
+      debugPrint(
+        'TaskRepository delete reminders error: ${e.code} ${e.message}',
+      );
+      throw const TaskFailure('Gagal menghapus tugas.');
+    } catch (e) {
+      debugPrint(
+        'TaskRepository delete reminders network error: ${e.runtimeType}',
+      );
+      throw const TaskFailure('Tidak bisa terhubung. Cek koneksi internetmu.');
+    }
     await _write(
       () => _client.from('tasks').delete().eq('id', id).select(),
       'Gagal menghapus tugas.',

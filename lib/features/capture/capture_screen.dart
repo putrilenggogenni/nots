@@ -149,13 +149,15 @@ class _CaptureScreenState extends State<CaptureScreen> {
     final text = _active.text;
     final parsed = _parsed;
     final source = _selectedTab == 2 ? 'voice' : _source;
-    // Layar konfirmasi: user cek / lengkapi dulu. Untuk sekarang baru UI,
-    // penyimpanan ke tab Pengingat dikerjakan terpisah (Mas Sahril).
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => ConfirmScreen(text: text, source: source, parsed: parsed),
+    // Layar konfirmasi: user cek / lengkapi dulu, lalu menyimpan. Kalau
+    // tersimpan, id tugasnya diteruskan ke halaman Pengingat.
+    final savedId = await Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(
+        builder: (_) =>
+            ConfirmScreen(text: text, source: source, parsed: parsed),
       ),
     );
+    if (savedId != null && mounted) Navigator.of(context).pop(savedId);
   }
 
   @override
