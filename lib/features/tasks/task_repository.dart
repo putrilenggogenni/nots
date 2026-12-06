@@ -132,6 +132,7 @@ class TaskRepository {
     required String title,
     DateTime? dueAt,
     String? notes,
+    String? courseId,
   }) async {
     await _write(
       () => _client
@@ -140,6 +141,7 @@ class TaskRepository {
             'title': title,
             'due_at': dueAt?.toUtc().toIso8601String(),
             'notes': notes,
+            'course_id': courseId,
           })
           .eq('id', id)
           .select(),
