@@ -35,7 +35,7 @@ Untuk sekarang NOTS difokuskan ke mahasiswa, dimulai dari mahasiswa di Surabaya 
 | Dependensi UI | `material_ui`, `google_fonts`, `flutter_svg` |
 | Desain dan kolaborasi | Figma, GitHub |
 
-Di rancangan, data aplikasi akan disimpan di empat tabel: `profiles`, `courses`, `tasks`, dan `reminders`.
+Data aplikasi disimpan di empat tabel: `profiles`, `courses`, `tasks`, dan `reminders`. Tabel `profiles` menyimpan data profil seperti nama tampilan dan menggunakan ID yang sama dengan pengguna Supabase Auth.
 
 ## Menjalankan di lokal
 
@@ -59,6 +59,8 @@ flutter pub get
 Copy-Item env.example.json env.json
 # Edit env.json dan isi URL serta publishable key dari project Supabase
 ```
+
+Di Supabase Dashboard > SQL Editor, jalankan `supabase/profiles.sql` untuk membuat profil saat signup dan mengisi profil pengguna yang sudah ada. Lalu jalankan `supabase/policies.sql` untuk mengaktifkan Row Level Security. Script profil mengasumsikan tabel `profiles` memiliki kolom `id` dan `name`; kolom wajib lain harus memiliki default atau ditambahkan ke script.
 
 Di VS Code, pilih perangkat di status bar lalu tekan **F5** atau **Run > Start Debugging**. Konfigurasi project otomatis memuat `env.json`.
 
