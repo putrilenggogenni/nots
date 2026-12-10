@@ -31,9 +31,8 @@ alter table public.reminders enable row level security;
 -- profiles (pemilik: kolom id = id akun di auth.users)
 -- Tidak ada policy delete: profil ikut terhapus bersama akunnya, bukan oleh
 -- pengguna secara langsung.
--- Policy insert disediakan kalau profil dibuat dari aplikasi. Kalau profil
--- dibuat oleh trigger di auth.users (function security definer), trigger itu
--- tidak terpengaruh RLS.
+-- Profil dibuat oleh trigger di supabase/profiles.sql (function security
+-- definer), sehingga proses signup tidak terpengaruh RLS.
 -- -----------------------------------------------------------------------------
 drop policy if exists nots_profiles_select_own on public.profiles;
 create policy nots_profiles_select_own on public.profiles
